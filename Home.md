@@ -10,6 +10,6 @@
 
 主要的目录如下：
 
-1. [docker 目录结构](https://github.com/iAlios/dive-into-docker/wiki/Docker-%E6%8C%87%E4%BB%A4%E5%88%86%E6%9E%90)
+1. [docker 目录结构](./docker-%E7%9B%AE%E5%BD%95%E7%BB%93%E6%9E%84)
 2. docker.go
 3. command.go
