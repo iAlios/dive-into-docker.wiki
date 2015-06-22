@@ -10,5 +10,6 @@
 
 主要的目录如下：
 
-1. docker.go
-2. command.go
+1. docker 代码结构
+2. docker.go
+3. command.go
