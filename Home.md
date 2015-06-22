@@ -12,4 +12,4 @@
 
 1. [docker 目录结构](./docker-%E7%9B%AE%E5%BD%95%E7%BB%93%E6%9E%84)
 2. [docker 指令执行](./docker-%E6%8C%87%E4%BB%A4%E6%89%A7%E8%A1%8C)
-3. [command 解析分析](./command.go)
+3. [command 解析分析](./command-%E8%A7%A3%E6%9E%90%E5%88%86%E6%9E%90)
