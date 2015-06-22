@@ -118,7 +118,7 @@
     if *flDaemon {
         mainDaemon()
         return
-        }
+    }
 
 若flDaemon参数为真的话，则执行mainDaemon函数，实现Docker Daemon的启动，若mainDaemon函数执行完毕，则退出main函数，一般mainDaemon函数不会主动终结。由于本章节介绍Docker Client的启动，故假设flDaemon参数为假，不执行以上代码块。继续往下执行。
 
@@ -325,17 +325,17 @@ Docker Client在执行以上请求命令的时候，会执行CmdPull函数，传
 
 (8) 定义一个名为pull的函数，传入的参数类型为registry.AuthConfig，返回类型为error。函数执行块中最主要的内容为：cli.stream(……)部分。该部分具体发起了一个给Docker Server的POST请求，请求的url为"/images/create?"+v.Encode()，请求的认证信息为：map[string][]string{"X-Registry-Auth": registryAuthHeader,}。
 
-   pull := func(authConfig registry.AuthConfig) error {
-      buf, err := json.Marshal(authConfig)
-      if err != nil {
-        return err
-      }
-      registryAuthHeader := []string{
-        base64.URLEncoding.EncodeToString(buf),
-      }
-      return cli.stream("POST", "/images/create?"+v.Encode(), nil, cli.out, map[string][]string{
-      "  X-Registry-Auth": registryAuthHeader,
-      })
+    pull := func(authConfig registry.AuthConfig) error {
+        buf, err := json.Marshal(authConfig)
+        if err != nil {
+            return err
+        }
+        registryAuthHeader := []string{
+            base64.URLEncoding.EncodeToString(buf),
+        }
+        return cli.stream("POST", "/images/create?"+v.Encode(), nil, cli.out, map[string][]string{
+            "  X-Registry-Auth": registryAuthHeader,
+        })
     }
 
 (9) 由于上一个步骤只是定义pull函数，这一步骤具体调用执行pull函数，若成功则最终返回，若返回错误，则做相应的错误处理。若返回错误为401，则需要先登录，转至登录环节，完成之后，继续执行pull函数，若完成则最终返回。
