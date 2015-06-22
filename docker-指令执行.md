@@ -115,10 +115,14 @@
 
 分析过程中，首先判断flHosts变量是否长度为0，若是的话，通过os包获取名为DOCKER_HOST环境变量的值，将其赋值于defaultHost。若defaultHost为空或者flDaemon为真的话，说明目前还没有一个定义的host对象，则将其默认设置为unix socket，值为api.DEFAULTUNIXSOCKET，该常量位于./api/common.go，值为"/var/run/docker.sock"，故defaultHost为”unix:///var/run/docker.sock”。验证该defaultHost的合法性之后，将defaultHost的值追加至flHost的的末尾。继续往下执行。
 
-    if *flDaemon {
-        mainDaemon()
-        return
-    }
+	if *flDaemon {
+		if *flHelp {
+			flag.Usage()
+			return
+		}
+		mainDaemon()
+		return
+	}
 
 若flDaemon参数为真的话，则执行mainDaemon函数，实现Docker Daemon的启动，若mainDaemon函数执行完毕，则退出main函数，一般mainDaemon函数不会主动终结。由于本章节介绍Docker Client的启动，故假设flDaemon参数为假，不执行以上代码块。继续往下执行。
 
@@ -137,36 +141,28 @@
 
 由于之前已经假设过flDaemon为假，则可以认定main函数的运行是为了Docker Client的创建与执行。在这里创建两个变量：一个为类型是client.DockerCli指针的对象cli，另一个为类型是tls.Config的对象tlsConfig。并将tlsConfig的InsecureSkipVerify属性设置为真。TlsConfig对象的创建是为了保障cli在传输数据的时候，遵循安全传输层协议(TLS)。安全传输层协议(TLS) 用于两个通信应用程序之间保密性与数据完整性。tlsConfig是Docker Client创建过程中可选的配置信息。
 
-    // If we should verify the server, we need to load a trusted ca
-    if *flTlsVerify {
-        *flTls = true
-        certPool := x509.NewCertPool()
-        file, err := ioutil.ReadFile(*flCa)
-        if err != nil {
-            log.Fatalf("Couldn't read ca cert %s: %s", *flCa, err)
-        }
-        certPool.AppendCertsFromPEM(file)
-        tlsConfig.RootCAs = certPool
-        tlsConfig.InsecureSkipVerify = false
-    }
+	var tlsConfig *tls.Config
+	if *flTls {
+		tlsOptions.InsecureSkipVerify = !*flTlsVerify
+		if !flag.IsSet("-tlscert") {
+			if _, err := os.Stat(tlsOptions.CertFile); os.IsNotExist(err) {
+				tlsOptions.CertFile = ""
+			}
+		}
+		if !flag.IsSet("-tlskey") {
+			if _, err := os.Stat(tlsOptions.KeyFile); os.IsNotExist(err) {
+				tlsOptions.KeyFile = ""
+			}
+		}
+		var err error
+		tlsConfig, err = tlsconfig.Client(tlsOptions)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			os.Exit(1)
+		}
+	}
 
 若flTlsVerify这个flag参数为真的话，则说明需要验证server端的安全性，tlsConfig对象需要加载一个受信的ca文件。该ca文件的路径为*flCA参数的值，最终完成tlsConfig对象中RootCAs属性的赋值，并将InsecureSkipVerify属性置为假。
-
-    // If tls is enabled, try to load and send client certificates
-    if *flTls || *flTlsVerify {
-        _, errCert := os.Stat(*flCert)
-        _, errKey := os.Stat(*flKey)
-        if errCert == nil && errKey == nil {
-            *flTls = true
-            cert, err := tls.LoadX509KeyPair(*flCert, *flKey)
-            if err != nil {
-                log.Fatalf("Couldn't load X509 key pair: %s. Key encrypted?", err)
-            }
-            tlsConfig.Certificates = []tls.Certificate{cert}
-        }
-    }
-
-如果flTls和flTlsVerify两个flag参数中有一个为真，则说明需要加载以及发送client端的证书。最终将证书内容交给tlsConfig的Certificates属性。
 
 至此，flag参数已经全部处理，并已经收集完毕Docker Client所需的配置信息。之后的内容为Docker Client如何实现创建并执行。
 
@@ -174,13 +170,7 @@
 
 Docker Client的创建其实就是在已有配置参数信息的情况，通过Client包中的NewDockerCli方法创建一个实例cli，源码实现如下：
 
-    if *flTls || *flTlsVerify {
-        cli = client.NewDockerCli(os.Stdin, os.Stdout, os.Stderr, protoAddrParts[0], protoAddrParts[1], &tlsConfig)
-    } else {
-        cli = client.NewDockerCli(os.Stdin, os.Stdout, os.Stderr, protoAddrParts[0], protoAddrParts[1], nil)
-    }
-
-如果flag参数flTls为真或者flTlsVerify为真的话，则说明需要使用TLS协议来保障传输的安全性，故创建Docker Client的时候，将TlsConfig参数传入；否则的话，同样创建Docker Client，只不过TlsConfig为nil。
+	cli := client.NewDockerCli(stdin, stdout, stderr, *flTrustKey, protoAddrParts[0], protoAddrParts[1], tlsConfig)
 
 关于Client包中的NewDockerCli函数的实现，可以具体参见./api/client/cli.go。
 
@@ -230,15 +220,17 @@ main函数执行到目前为止，有以下内容需要为Docker命令的执行�
 
 Docker Client解析请求命令的工作，在Docker命令执行部分第一个完成，直接进入main函数之后的源码部分：
 
-    if err := cli.Cmd(flag.Args()...); err != nil {
-        if sterr, ok := err.(*utils.StatusError); ok {
-            if sterr.Status != "" {
-                log.Println(sterr.Status)
-            }
-            os.Exit(sterr.StatusCode)
-        }
-        log.Fatal(err)
-    }
+	if err := cli.Cmd(flag.Args()...); err != nil {
+		if sterr, ok := err.(client.StatusError); ok {
+			if sterr.Status != "" {
+				fmt.Fprintln(cli.Err(), sterr.Status)
+				os.Exit(1)
+			}
+			os.Exit(sterr.StatusCode)
+		}
+		fmt.Fprintln(cli.Err(), err)
+		os.Exit(1)
+	}
 
 查阅以上源码，可以发现，正如之前所说，首先解析存放于flag.Args()中的具体请求参数，执行的函数为cli对象的Cmd函数。进入./api/client/cli.go的Cmd函数：
 
